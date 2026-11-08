@@ -7,25 +7,52 @@ const urls = [
 ];
 
 const timestamp = Date.now();
-
-urls.forEach((url) => {
+const requestUrls = urls.map((url) => {
   const separator = url.includes('?') ? '&' : '?';
-  const requestUrl = url + separator + 't=' + timestamp;
-
-  $httpClient.head(requestUrl, (error, response) => {
-    const statusCode = response && response.statusCode
-      ? response.statusCode
-      : '无';
-
-    console.log(
-      'URL: ' + requestUrl +
-      '，错误: ' + (error || '无') +
-      '，状态码: ' + statusCode
-    );
-  });
+  return url + separator + 't=' + timestamp;
 });
 
-setTimeout(() => {
-  console.log('脚本结束');
+const completed = new Array(requestUrls.length).fill(false);
+let finished = false;
+
+const finish = () => {
+  if (finished) return;
+  finished = true;
+  clearTimeout(timeoutId);
   $done();
-}, 7000);
+};
+
+const timeoutId = setTimeout(() => {
+  requestUrls.forEach((url, index) => {
+    if (!completed[index]) {
+      completed[index] = true;
+      console.log(url + ' - Error: Timeout');
+    }
+  });
+  finish();
+}, 10000);
+
+requestUrls.forEach((url, index) => {
+  $httpClient.head(url, (error, response) => {
+    if (completed[index] || finished) return;
+    completed[index] = true;
+
+    if (error) {
+      const message = error.message || String(error);
+      console.log(url + ' - Error: ' + message);
+    } else if (!response) {
+      console.log(url + ' - Error: No response');
+    } else {
+      const statusCode = Number(response.statusCode);
+      if (!Number.isFinite(statusCode) || statusCode < 100) {
+        console.log(url + ' - Error: No valid HTTP status');
+      } else if (statusCode >= 400) {
+        console.log(url + ' - Error: HTTP ' + statusCode);
+      } else {
+        console.log(url + ' - Success');
+      }
+    }
+
+    if (completed.every(Boolean)) finish();
+  });
+});
